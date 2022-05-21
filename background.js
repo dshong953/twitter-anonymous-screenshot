@@ -33,7 +33,7 @@ chrome.runtime.onConnect.addListener(function(port) {
 chrome.tabs.onUpdated.addListener(
     function (tabId, changeInfo, tab) {
         if (changeInfo.url) {
-            chrome.tabs.sendMessage(tabId, {type: "resetElems"});
+            chrome.tabs.sendMessage(tabId, {type: "resetElems", b_update: true });
             chrome.tabs.sendMessage(tabId, {type: "scrollMsgReset"});
         }
     }

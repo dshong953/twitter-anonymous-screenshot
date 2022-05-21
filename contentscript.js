@@ -1,6 +1,6 @@
 chrome.runtime.onMessage.addListener(function (request, sender, sendResponse) {
     if (request.type === "drawArea") {
-        drawArea();
+        drawArea(request.b_dm);
     } else if (request.type === "cropArea") {
         cropArea(request.area, request.imageUri);
     } else if (request.type === "hideReset") {
@@ -12,10 +12,12 @@ chrome.runtime.onMessage.addListener(function (request, sender, sendResponse) {
             g_media_sel = request.media;
             setHideReset(g_media_sel);
         }
+    } else if (request.type === "eraserEvent") {
+        setEraserEvent(request.sel);
     } else if (request.type === "resetElems") {
-        resetElems();
+        resetElems(request.b_update);
     } else if (request.type === "hideMy") {
-        setHideMy(request.b_show);
+        setHideMy(request.b_show, request.b_dm);
     } else if (request.type === "scrollMsg") {
         scrollMsg();
     } else if (request.type === "scrollMsgReset") {
@@ -27,9 +29,17 @@ chrome.runtime.onMessage.addListener(function (request, sender, sendResponse) {
 let g_profile_sel = null;
 let g_media_sel = null;
 function setHideReset(sel) {
-    let profile = document.querySelectorAll(sel);
+    let profile;
+    if (typeof(sel) == "string") {
+        profile = document.querySelectorAll(sel);
+    } else {
+        profile = [sel];
+    }
+    
     for (let i = 0; i < profile.length; i++) {
         profile[i].style.removeProperty("filter");
+        let a = profile[i].closest("a");
+        if (a != null) a.style.removeProperty("filter");
 
         let imgs = profile[i].querySelectorAll("img, svg");
         let b_pImg = false; // 프로필 사진 여부
@@ -59,42 +69,68 @@ function setHideReset(sel) {
     }
 }
 
-function setHideMy(b_show) {
+function setEraserEvent(sel) {
+    function eraserEvent() {
+        let eraserCount = Number(this.getAttribute("erasercount"));
+        this.setAttribute("erasercount", eraserCount + 1);
+        if (eraserCount > 50) {
+            setHideReset(this);
+            this.removeAttribute("erasercount");
+            this.removeEventListener("mousemove", eraserEvent);
+        }
+    }
+
+    let profile = document.querySelectorAll(sel);
+    for (let i = 0; i < profile.length; i++) {
+        profile[i].removeEventListener("mousemove", eraserEvent);
+        profile[i].addEventListener("mousemove", eraserEvent);
+        profile[i].addEventListener("mouseout", function() {
+            setTimeout(() => {
+                this.removeAttribute("erasercount");
+            }, 5000);
+        });
+    }
+}
+
+function setHideMy(b_show, b_dm) {
     const display = b_show ? "" : "none";
     // 본인 특정 정보 가리기
-    const reply = document.querySelector("main .r-notknq");
+    const reply = document.querySelector("main .r-notknq[role='progressbar']");
     if (reply != null && reply.nextElementSibling != null) reply.nextElementSibling.style.display = display;
     const add_ano = document.querySelector("main a[href='/compose/tweet']");
     if (add_ano != null) add_ano.style.display = display;
     const acc_swit = document.querySelector("[data-testid='SideNav_AccountSwitcher_Button']");
     if (acc_swit != null) acc_swit.style.display = display;
     const compl = document.querySelector("[role='complementary'] .css-1dbjc4n:nth-child(2)");
-    if (compl != null) compl.style.visibility = b_show ? "visible" : "hidden";
+    if (compl != null && !b_dm) compl.style.visibility = b_show ? "visible" : "hidden";
+
+    if (b_dm) {
+        const dm_list = document.querySelector("section[aria-labelledby='root-header'] [aria-labelledby^='accessible-list']");
+        if (dm_list != null) dm_list.style.visibility = b_show ? "visible" : "hidden";
+    }
+    
 }
 
 let g_bDraw = false;        // 영역 설정 시작
 let g_bDrawStart = false;   // 첫 클릭 후
-let g_draw_elem = null;
-let g_end_elem = null;
+let g_draw_elem = null;     // 영역 요소
 
 let scrollY = 0;
-function drawArea() {
+function drawArea(b_dm) {
     g_bDraw = true;
     g_draw_elem = document.querySelector("#draw_area");
 
     const BORDER = 4;
-    let articles = document.querySelectorAll("article");
-    for (let i = 0; i < articles.length; i++) {
-        articles[i].addEventListener("mousemove", mousemove);
-        articles[i].addEventListener("click", click);
+    let targets = document.querySelectorAll(!b_dm ? "article" : "section[aria-labelledby='detail-header'] [data-testid='cellInnerDiv']");
+    for (let i = 0; i < targets.length; i++) {
+        targets[i].addEventListener("mouseover", mouseover);
     }
 
-    let elem_area = articles[0].getBoundingClientRect();
+    let elem_area = targets[0].getBoundingClientRect();
     if (g_draw_elem == null) {
         g_draw_elem = document.createElement("div");
         g_draw_elem.id = "draw_area";
         g_draw_elem.style.position = "fixed";
-        g_draw_elem.style.pointerEvents = "none";
         g_draw_elem.style.border = BORDER + "px dashed rgba(255,0,0,0.5)";
         document.body.appendChild(g_draw_elem);
 
@@ -104,54 +140,61 @@ function drawArea() {
         g_draw_elem.style.height = elem_area.height - BORDER + "px";
     }
 
-    function mousemove(e) {
+    function mouseover(e) {
         elem_area = this.getBoundingClientRect();
 
-        if (g_bDrawStart) {
-            g_draw_elem.style.width = elem_area.width - BORDER + "px";
-            g_draw_elem.style.height = elem_area.top + elem_area.height - g_draw_elem.style.top.replace("px", "") - BORDER + "px"
-        } else {
-            g_draw_elem.style.top = elem_area.top + "px";
-            g_draw_elem.style.left = elem_area.left + "px";
-            g_draw_elem.style.width = elem_area.width - BORDER + "px";
-            g_draw_elem.style.height = elem_area.height - BORDER + "px";
+        if (g_draw_elem != null) {
+            if (g_bDrawStart) {
+                g_draw_elem.style.width = elem_area.width - BORDER + "px";
+                g_draw_elem.style.height = elem_area.top + elem_area.height - g_draw_elem.style.top.replace("px", "") - BORDER + "px"
+            } else {
+                g_draw_elem.style.top = elem_area.top + "px";
+                g_draw_elem.style.left = elem_area.left + "px";
+                g_draw_elem.style.width = elem_area.width - BORDER + "px";
+                g_draw_elem.style.height = elem_area.height - BORDER + "px";
+            }
         }
-
     }
 
     function click(e) {
         e.preventDefault();
         if (g_bDrawStart) {
-            drawEnd();
-            g_end_elem = this;
-            g_end_elem.style.pointerEvents = "none";
+            drawEnd(b_dm);
             setTimeout(() =>
-                chrome.runtime.sendMessage({ type: "end", area: g_draw_elem.getBoundingClientRect() }, function() {
-                    g_end_elem.style.removeProperty("pointer-events");
-                    resetElems();
+                chrome.runtime.sendMessage({ type: "end", area: g_draw_elem.getBoundingClientRect() }, function () {
+                    setTimeout(() => resetElems(), 500);
                 })
-            , 160);
+            , 100);
         } else {
             g_bDrawStart = true;
             g_draw_elem.style.border = BORDER + "px dashed rgba(0,255,0,0.5)";
 
-            let html = document.querySelector("html");
-            let width = html.clientWidth;
-            html.style.overflow = "hidden";
-            html.style.width = width + "px";
+            g_draw_elem.addEventListener("mousemove", function(e) {
+                this.style.height = e.offsetY-BORDER-1 + "px";
+            });
+
+            if (!b_dm) {
+                let html = document.querySelector("html");
+                let width = html.clientWidth;
+                html.style.overflow = "hidden";
+                html.style.width = width + "px";
+            }
         }
     }
 
-    function drawEnd() {
+    g_draw_elem.addEventListener("click", click);
+
+    function drawEnd(b_dm) {
         g_bDrawStart = false;
-        g_draw_elem.style.border = "0px";
-        let articles = document.querySelectorAll("article");
-        for (let i = 0; i < articles.length; i++) {
-            articles[i].removeEventListener("mousemove", mousemove, false);
-            articles[i].removeEventListener("click", click, false);
+        if (g_draw_elem != null) g_draw_elem.style.border = "0px";
+        let targets = document.querySelectorAll(!b_dm ? "article" : "section[aria-labelledby='detail-header'] [data-testid='cellInnerDiv']");
+        for (let i = 0; i < targets.length; i++) {
+            targets[i].removeEventListener("mouseover", mouseover, false);
         }
-        document.querySelector("html").style.removeProperty("overflow");
-        document.querySelector("html").style.removeProperty("width");
+        if (!b_dm) {
+            document.querySelector("html").style.removeProperty("overflow");
+            document.querySelector("html").style.removeProperty("width");
+        }
     }
 
     window.addEventListener("contextmenu", function(e){
@@ -162,15 +205,20 @@ function drawArea() {
     });
     window.addEventListener("mousedown", function(e) {
         if (g_bDraw && e.which == 3) {
-            drawEnd();
+            drawEnd(b_dm);
             resetElems();
         }
     });
 }
-function resetElems() {
-    if (g_draw_elem != null) document.body.removeChild(g_draw_elem);
-    if (g_profile_sel != null) setHideReset(g_profile_sel);
-    if (g_media_sel != null) setHideReset(g_media_sel);
+function resetElems(b_update) {
+    if (!b_update) {
+        if (g_draw_elem != null) {
+            document.body.removeChild(g_draw_elem);
+            g_draw_elem = null;
+        }
+        if (g_profile_sel != null) setHideReset(g_profile_sel);
+        if (g_media_sel != null) setHideReset(g_media_sel);
+    }
     setHideMy(true);
 }
 

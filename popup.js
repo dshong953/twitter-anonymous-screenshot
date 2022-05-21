@@ -1,6 +1,7 @@
 chrome.runtime.connect({ name: "popup" });
 
 let g_tabId = '';
+let g_bDm = false;
 
 // 트위터에서만 프로필 숨기기 허용
 chrome.tabs.query({ active: true, currentWindow: true }, tabs => {
@@ -11,13 +12,17 @@ chrome.tabs.query({ active: true, currentWindow: true }, tabs => {
     }
     document.querySelector("#crop_checkbox").disabled = false;
     document.querySelector("#my_checkbox").disabled = false;
+
+    if (tabs[0].url.indexOf("messages") > -1) { // 쪽지
+      g_bDm = true;
+    }
   }
 
   g_tabId = tabs[0].id;
 
   setHideProfile();
   setHideMedia();
-  chrome.tabs.sendMessage(g_tabId, { type: "hideMy", b_show: true });
+  chrome.tabs.sendMessage(g_tabId, { type: "hideMy", b_show: !this.checked, b_dm: g_bDm });
 });
 
 /* 숨기기 처리 */
@@ -47,9 +52,8 @@ function setHideColor(sel, color, b_tp, b_av) {
     height = canvas.height = imgEl.naturalHeight || imgEl.offsetHeight || imgEl.height;
     width = canvas.width = imgEl.naturalWidth || imgEl.offsetWidth || imgEl.width;
     
-    context.drawImage(imgEl, 0, 0);
-
     try {
+      context.drawImage(imgEl, 0, 0);
         data = context.getImageData(0, 0, width, height);
     } catch(e) {
         return defaultRGB;
@@ -75,10 +79,10 @@ function setHideColor(sel, color, b_tp, b_av) {
   let profile = document.querySelectorAll(sel);
   for (let i = 0; i < profile.length; i++) {
     let imgs = profile[i].querySelectorAll("img, svg");
-    let b_pImg = false; // 프로필 사진 여부
+    let b_pImg = false;
     if (imgs.length != 0) {
       if (imgs[0].previousSibling != null && imgs[0].previousSibling.classList.contains("r-4gszlv")) {
-        b_pImg = true;
+        b_pImg = true;  // 프로필 사진, 미디어
         let p_color = color;
         imgs[0].crossOrigin = "Anonymous";
         if (b_av) {
@@ -94,7 +98,7 @@ function setHideColor(sel, color, b_tp, b_av) {
             imgs[0].previousSibling.style.removeProperty("background");
           }
         }
-      } else {
+      } else {         // 이모지
         for (let j = 0; j < imgs.length; j++) {
           imgs[j].style.opacity = 0;
           if (!b_tp) {
@@ -105,6 +109,7 @@ function setHideColor(sel, color, b_tp, b_av) {
         }
       }
     }
+    
     let text = profile[i].querySelector(".css-bfa6kz");
     if (text != null) {
       if (!b_tp) {
@@ -127,14 +132,23 @@ function setHideColor(sel, color, b_tp, b_av) {
   }
 }
 
-const g_profile_selector =
+let g_profile_selector =
   "article div.r-dnmrzs" + "," +					                                    // 프로필 전체
   "article span.r-14j79pv[data-testid='socialContext'] > span > span" + "," +	// 리트윗, 마음 문구
   "article span.r-14j79pv > span > img" + "," +	                              // 리트윗, 마음 이모지
-  "article .r-xoduu5 a span" + "," +                                          // 타래 멘션(@)
-  "article .r-xoduu5 a[dir='ltr']";                                           // 멘션(@)
+  "article .r-xoduu5 a" + "," +                                               // 멘션
+  "article .r-xoduu5 a[dir='ltr']";                                           // 언급 멘션(@)
 function setHideProfile(op, b_mod) {
   let func = null;
+
+  if (g_bDm) { 
+    g_profile_selector = 
+         "section[aria-labelledby='root-header'] .r-1pi2tsx a" + ","              // 목록 프로필 사진
+       + "section[aria-labelledby='detail-header'] .r-1pi2tsx .r-ggadg3 a" + ","  // 대화창 프로필 사진
+       + "section[aria-labelledby='root-header'] div.r-dnmrzs" + ","              // 목록 프로필
+       + "section[aria-labelledby='detail-header'] [data-testid='DM_Conversation_Avatar']" + ","  // 대화창 최상단 프로필 사진
+       + "section[aria-labelledby='detail-header'] .r-1iusvr4 .r-poiln3";         // 대화창 최상단
+  }
   let args = [g_profile_selector];
 
   let blur_range = document.querySelector("#profile_blur_range");
@@ -172,7 +186,6 @@ function setHideProfile(op, b_mod) {
     args.push(color_picker.value);
     args.push(color_tp_chk.checked);
     args.push(color_av_chk.checked);
-
   } else {
     return;
   }
@@ -181,9 +194,11 @@ function setHideProfile(op, b_mod) {
     function: func,
     args: args
   });
+
+  chrome.tabs.sendMessage(g_tabId, { type: "eraserEvent", sel: g_profile_selector });
 }
 
-const g_media_selector = 
+let g_media_selector = 
   "article [data-testid='tweetPhoto']" + ","
 + "article [data-testid='videoPlayer']" + ","
 + "article [data-testid='previewInterstitial']" + ","
@@ -191,6 +206,11 @@ const g_media_selector =
 + "article [data-testid='card.layoutLarge.media']";
 function setHideMedia(op, b_mod) {
   let func = null;
+
+  if (g_bDm) {
+    g_media_selector = g_media_selector.replace(/article/gi, "section[aria-labelledby='detail-header']");
+    g_media_selector += "," + "section[aria-labelledby='detail-header'] [data-testid='image']";
+  }
   let args = [g_media_selector];
 
   let blur_range = document.querySelector("#media_blur_range");
@@ -229,6 +249,8 @@ function setHideMedia(op, b_mod) {
     args.push(color_tp_chk.checked);
     args.push(color_av_chk.checked);
 
+    if (color_av_chk.checked && g_bDm) chrome.runtime.sendMessage({ type: "toastMsg", msg: "쪽지 첨부 이미지는 보안 문제로 색 추출이 불가능하여 설정한 색으로만 변경됩니다." });
+    
   } else {
     return;
   }
@@ -237,6 +259,8 @@ function setHideMedia(op, b_mod) {
     function: func,
     args: args
   });
+
+  chrome.tabs.sendMessage(g_tabId, { type: "eraserEvent", sel: g_media_selector });
 }
 /* 숨기기 처리 END */
 
@@ -249,8 +273,10 @@ for (let i = 0; i < profile_options.length; i++) {
 
     if (this.id.indexOf("none") < 0 && this.checked) {
       chrome.tabs.sendMessage(g_tabId, { type: "scrollMsg" });
+      document.querySelector("#profile_eraser_noti").style.display = "block";
     } else {
       chrome.tabs.sendMessage(g_tabId, { type: "scrollMsgReset" });
+      document.querySelector("#profile_eraser_noti").style.display = "none";
     }
   });
 }
@@ -282,8 +308,10 @@ for (let i = 0; i < profile_options.length; i++) {
 
     if (this.id.indexOf("none") < 0 && this.checked) {
       chrome.tabs.sendMessage(g_tabId, { type: "scrollMsg" });
+      document.querySelector("#media_eraser_noti").style.display = "block";
     } else {
       chrome.tabs.sendMessage(g_tabId, { type: "scrollMsgReset" });
+      document.querySelector("#media_eraser_noti").style.display = "none";
     }
   });
 }
@@ -311,20 +339,20 @@ document.querySelector("#media_color_av_checkbox").addEventListener("change", fu
 // 미디어 숨기기 END
 
 document.querySelector("#my_checkbox").addEventListener("change", function () {
-  chrome.tabs.sendMessage(g_tabId, { type: "hideMy", b_show: !this.checked });
+  chrome.tabs.sendMessage(g_tabId, { type: "hideMy", b_show: !this.checked, b_dm: g_bDm });
 });
 
 /* 캡쳐 처리 */
 document.querySelector("#capture_button").addEventListener("click", function () {
   let crop_checkbox = document.querySelector("#crop_checkbox");
   if (!crop_checkbox.disabled && crop_checkbox.checked) {
-    chrome.runtime.sendMessage({ type: "toastMsg", msg: "시작, 마지막 트윗을 순서대로 클릭하세요.\n(화면에 보이지 않는 영역은 제대로 캡쳐되지 않습니다.)\n* 전체화면 - [F11]\n* 취소 - [마우스 오른쪽 클릭]" });
-    chrome.tabs.sendMessage(g_tabId, { type: "drawArea" });
+    chrome.runtime.sendMessage({ type: "toastMsg", msg: "시작, 마지막 트윗을 순서대로 클릭하세요.\n(화면에 보이지 않는 영역은 제대로 캡쳐되지 않습니다.)\n* 전체화면 - [F11]\n* 취소 - [마우스 오른쪽 클릭]\n" });
+    chrome.tabs.sendMessage(g_tabId, { type: "drawArea", b_dm: g_bDm });
   } else {
     chrome.tabs.captureVisibleTab(null, { format: "png" }, function (imageUri) {
       chrome.runtime.sendMessage({ type: "newTab", url: imageUri }, function () {
         chrome.tabs.sendMessage(g_tabId, { type: "hideReset", profile: g_profile_selector, media: g_media_selector });
-        chrome.tabs.sendMessage(g_tabId, { type: "hideMy", b_show: true });
+        chrome.tabs.sendMessage(g_tabId, { type: "hideMy", b_show: !this.checked, b_dm: g_bDm });
       });
     });
   }
