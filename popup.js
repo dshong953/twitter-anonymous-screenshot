@@ -2,6 +2,7 @@ chrome.runtime.connect({ name: "popup" });
 
 let g_tabId = '';
 let g_bDm = false;
+let g_bDiscord = false;
 
 // 트위터에서만 프로필 숨기기 허용
 chrome.tabs.query({ active: true, currentWindow: true }, tabs => {
@@ -12,17 +13,31 @@ chrome.tabs.query({ active: true, currentWindow: true }, tabs => {
     }
     document.querySelector("#crop_checkbox").disabled = false;
     document.querySelector("#my_checkbox").disabled = false;
+    document.querySelector("#circle_checkbox").disabled = false;
 
     if (tabs[0].url.indexOf("messages") > -1) { // 쪽지
       g_bDm = true;
     }
+  } else if (tabs[0].url.indexOf("discord.com/channels") > -1) {
+    profile_options = document.querySelectorAll("[name$='_option']");
+    for (let i = 0; i < profile_options.length; i++) {
+      profile_options[i].disabled = false;
+    }
+    document.querySelector("#profile_color").parentElement.style.display = "none";
+    document.querySelector("#circle_checkbox").style.display = "none";
+    document.querySelector("#circle_checkbox").nextSibling.style.display = "none";
+    
+    document.querySelector("#crop_checkbox").disabled = false;
+    document.querySelector("#my_checkbox").disabled = false;
+    
+    g_bDiscord = true;
   }
 
   g_tabId = tabs[0].id;
 
   setHideProfile();
   setHideMedia();
-  chrome.tabs.sendMessage(g_tabId, { type: "hideMy", b_show: !this.checked, b_dm: g_bDm });
+  chrome.tabs.sendMessage(g_tabId, { type: "hideMy", b_show: !this.checked, b_dm: g_bDm, b_discord: g_bDiscord });
 });
 
 /* 숨기기 처리 */
@@ -79,6 +94,7 @@ function setHideColor(sel, color, b_tp, b_av) {
   let profile = document.querySelectorAll(sel);
   for (let i = 0; i < profile.length; i++) {
     let imgs = profile[i].querySelectorAll("img, svg");
+    if (profile[i].tagName == 'IMG') imgs = [profile[i]];  // 디스코드
     let b_pImg = false;
     if (imgs.length != 0) {
       if (imgs[0].previousSibling != null && imgs[0].previousSibling.classList.contains("r-4gszlv")) {
@@ -124,7 +140,13 @@ function setHideColor(sel, color, b_tp, b_av) {
     } else if (!b_pImg) {
       profile[i].style.opacity = 0;
       if (!b_tp) {
-        profile[i].parentElement.style.background = color;
+        let p_color = color;
+        profile[i].crossOrigin = "Anonymous";
+        if (b_av) {
+          let avColor = getAverageRGB(profile[i]);
+          p_color = "rgb(" + avColor.r + "," + avColor.g + "," + avColor.b + ")";
+        }
+        profile[i].parentElement.style.background = p_color;
       } else {
         profile[i].parentElement.style.removeProperty("background");
       }
@@ -148,6 +170,8 @@ function setHideProfile(op, b_mod) {
        + "section[aria-labelledby='root-header'] div.r-dnmrzs" + ","              // 목록 프로필
        + "section[aria-labelledby='detail-header'] [data-testid='DM_Conversation_Avatar']" + ","  // 대화창 최상단 프로필 사진
        + "section[aria-labelledby='detail-header'] .r-1iusvr4 .r-poiln3";         // 대화창 최상단
+  } else if (g_bDiscord) {
+    g_profile_selector = "span[id^='message-username'] span, img[class^='avatar']";
   }
   let args = [g_profile_selector];
 
@@ -195,7 +219,7 @@ function setHideProfile(op, b_mod) {
     args: args
   });
 
-  chrome.tabs.sendMessage(g_tabId, { type: "eraserEvent", sel: g_profile_selector });
+  chrome.tabs.sendMessage(g_tabId, { type: "eraserEvent", sel: g_profile_selector, b_discord: g_bDiscord });
 }
 
 let g_media_selector = 
@@ -210,6 +234,8 @@ function setHideMedia(op, b_mod) {
   if (g_bDm) {
     g_media_selector = g_media_selector.replace(/article/gi, "section[aria-labelledby='detail-header']");
     g_media_selector += "," + "section[aria-labelledby='detail-header'] [data-testid='image']";
+  } else if (g_bDiscord) {
+    g_media_selector = "div[aria-describedby='uid_4'] img,video";
   }
   let args = [g_media_selector];
 
@@ -260,7 +286,7 @@ function setHideMedia(op, b_mod) {
     args: args
   });
 
-  chrome.tabs.sendMessage(g_tabId, { type: "eraserEvent", sel: g_media_selector });
+  chrome.tabs.sendMessage(g_tabId, { type: "eraserEvent", sel: g_media_selector, b_discord: g_bDiscord });
 }
 /* 숨기기 처리 END */
 
@@ -268,6 +294,9 @@ function setHideMedia(op, b_mod) {
 let profile_options = document.querySelectorAll("[name='profile_option']");
 for (let i = 0; i < profile_options.length; i++) {
   profile_options[i].addEventListener("click", function () {
+    document.querySelector("#profile_color_tp_checkbox").checked = false;
+    document.querySelector("#profile_color_av_checkbox").checked = false;
+    
     let op = profile_options[i].id.split("_")[1];
     setHideProfile(op);
 
@@ -303,6 +332,9 @@ document.querySelector("#profile_color_av_checkbox").addEventListener("change", 
 let media_options = document.querySelectorAll("[name='media_option']");
 for (let i = 0; i < profile_options.length; i++) {
   media_options[i].addEventListener("click", function () {
+    document.querySelector("#media_color_tp_checkbox").checked = false;
+    document.querySelector("#media_color_av_checkbox").checked = false;
+    
     let op = profile_options[i].id.split("_")[1];
     setHideMedia(op);
 
@@ -339,7 +371,11 @@ document.querySelector("#media_color_av_checkbox").addEventListener("change", fu
 // 미디어 숨기기 END
 
 document.querySelector("#my_checkbox").addEventListener("change", function () {
-  chrome.tabs.sendMessage(g_tabId, { type: "hideMy", b_show: !this.checked, b_dm: g_bDm });
+  chrome.tabs.sendMessage(g_tabId, { type: "hideMy", b_show: !this.checked, b_dm: g_bDm, b_discord: g_bDiscord });
+});
+
+document.querySelector("#circle_checkbox").addEventListener("change", function () {
+  chrome.tabs.sendMessage(g_tabId, { type: "hideCircle", b_show: !this.checked });
 });
 
 /* 캡쳐 처리 */
@@ -347,12 +383,12 @@ document.querySelector("#capture_button").addEventListener("click", function () 
   let crop_checkbox = document.querySelector("#crop_checkbox");
   if (!crop_checkbox.disabled && crop_checkbox.checked) {
     chrome.runtime.sendMessage({ type: "toastMsg", msg: "시작, 마지막 트윗을 순서대로 클릭하세요.\n(화면에 보이지 않는 영역은 제대로 캡쳐되지 않습니다.)\n* 전체화면 - [F11]\n* 취소 - [마우스 오른쪽 클릭]\n" });
-    chrome.tabs.sendMessage(g_tabId, { type: "drawArea", b_dm: g_bDm });
+    chrome.tabs.sendMessage(g_tabId, { type: "drawArea", b_dm: g_bDm, b_discord: g_bDiscord });
   } else {
     chrome.tabs.captureVisibleTab(null, { format: "png" }, function (imageUri) {
       chrome.runtime.sendMessage({ type: "newTab", url: imageUri }, function () {
         chrome.tabs.sendMessage(g_tabId, { type: "hideReset", profile: g_profile_selector, media: g_media_selector });
-        chrome.tabs.sendMessage(g_tabId, { type: "hideMy", b_show: !this.checked, b_dm: g_bDm });
+        chrome.tabs.sendMessage(g_tabId, { type: "hideMy", b_show: !this.checked, b_dm: g_bDm, b_discord: g_bDiscord });
       });
     });
   }

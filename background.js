@@ -55,6 +55,7 @@ function toastMsg(msg) {
         toast_elem.style.padding = "10px 10px 10px";
         toast_elem.style.top = "0px";
         toast_elem.style.display = "none";
+        toast_elem.style.zIndex = 9999;
         document.body.appendChild(toast_elem);
     }
 

@@ -1,6 +1,6 @@
 chrome.runtime.onMessage.addListener(function (request, sender, sendResponse) {
     if (request.type === "drawArea") {
-        drawArea(request.b_dm);
+        drawArea(request.b_dm, request.b_discord);
     } else if (request.type === "cropArea") {
         cropArea(request.area, request.imageUri);
     } else if (request.type === "hideReset") {
@@ -13,11 +13,13 @@ chrome.runtime.onMessage.addListener(function (request, sender, sendResponse) {
             setHideReset(g_media_sel);
         }
     } else if (request.type === "eraserEvent") {
-        setEraserEvent(request.sel);
+        setEraserEvent(request.sel, request.b_discord);
     } else if (request.type === "resetElems") {
         resetElems(request.b_update);
     } else if (request.type === "hideMy") {
-        setHideMy(request.b_show, request.b_dm);
+        setHideMy(request.b_show, request.b_dm, request.b_discord);
+    } else if (request.type === "hideCircle") {
+        setHideCircle(request.b_show);
     } else if (request.type === "scrollMsg") {
         scrollMsg();
     } else if (request.type === "scrollMsgReset") {
@@ -42,6 +44,7 @@ function setHideReset(sel) {
         if (a != null) a.style.removeProperty("filter");
 
         let imgs = profile[i].querySelectorAll("img, svg");
+        if (profile[i].tagName == 'IMG') imgs = [profile[i]];   // 디스코드
         let b_pImg = false; // 프로필 사진 여부
         if (imgs.length != 0) {
             if (imgs[0].previousSibling != null && imgs[0].previousSibling.classList.contains("r-4gszlv")) {
@@ -69,7 +72,7 @@ function setHideReset(sel) {
     }
 }
 
-function setEraserEvent(sel) {
+function setEraserEvent(sel, b_discord) {
     function eraserEvent() {
         let eraserCount = Number(this.getAttribute("erasercount"));
         this.setAttribute("erasercount", eraserCount + 1);
@@ -77,11 +80,21 @@ function setEraserEvent(sel) {
             setHideReset(this);
             this.removeAttribute("erasercount");
             this.removeEventListener("mousemove", eraserEvent);
+            if (b_discord) this.parentElement.previousSibling.style.display = "block";
         }
     }
-
+    console.log(b_discord);
     let profile = document.querySelectorAll(sel);
     for (let i = 0; i < profile.length; i++) {
+        if (b_discord) {
+            let prev = profile[i].parentElement.previousSibling;    // a 태그가 영역을 덮어서 인식 안되는 문제 있음
+            if (prev) {
+                if (prev.tagName == "A") {
+                    prev.style.display = "none";
+                }
+            }
+        }
+        
         profile[i].removeEventListener("mousemove", eraserEvent);
         profile[i].addEventListener("mousemove", eraserEvent);
         profile[i].addEventListener("mouseout", function() {
@@ -92,7 +105,7 @@ function setEraserEvent(sel) {
     }
 }
 
-function setHideMy(b_show, b_dm) {
+function setHideMy(b_show, b_dm, b_discord) {
     const display = b_show ? "" : "none";
     // 본인 특정 정보 가리기
     const reply = document.querySelector("main .r-notknq[role='progressbar']");
@@ -107,8 +120,19 @@ function setHideMy(b_show, b_dm) {
     if (b_dm) {
         const dm_list = document.querySelector("section[aria-labelledby='root-header'] [aria-labelledby^='accessible-list']");
         if (dm_list != null) dm_list.style.visibility = b_show ? "visible" : "hidden";
+    } else if (b_discord) {
+        const profile = document.querySelector("div[class^='avatarWrapper']")
+        if (profile != null) profile.style.visibility = b_show ? "visible" : "hidden";
     }
     
+}
+
+function setHideCircle(b_show) {
+    const display = b_show ? "" : "none";
+    const circles = document.querySelectorAll("article .r-16eto9q");
+    for (let i = 0; i < circles.length; i++) {
+        circles[i].closest("div[data-testid='cellInnerDiv']").style.display = display;
+    }
 }
 
 let g_bDraw = false;        // 영역 설정 시작
@@ -116,12 +140,18 @@ let g_bDrawStart = false;   // 첫 클릭 후
 let g_draw_elem = null;     // 영역 요소
 
 let scrollY = 0;
-function drawArea(b_dm) {
+function drawArea(b_dm, b_discord) {
     g_bDraw = true;
     g_draw_elem = document.querySelector("#draw_area");
 
     const BORDER = 4;
-    let targets = document.querySelectorAll(!b_dm ? "article" : "section[aria-labelledby='detail-header'] [data-testid='cellInnerDiv']");
+    let sel = "article";
+    if (b_dm) {
+        sel = "section[aria-labelledby='detail-header'] [data-testid='cellInnerDiv']";
+    } else if (b_discord) {
+        sel = "li[id^='chat']";
+    }
+    let targets = document.querySelectorAll(sel);
     for (let i = 0; i < targets.length; i++) {
         targets[i].addEventListener("mouseover", mouseover);
     }
