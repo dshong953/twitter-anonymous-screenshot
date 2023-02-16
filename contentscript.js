@@ -83,7 +83,6 @@ function setEraserEvent(sel, b_discord) {
             if (b_discord) this.parentElement.previousSibling.style.display = "block";
         }
     }
-    console.log(b_discord);
     let profile = document.querySelectorAll(sel);
     for (let i = 0; i < profile.length; i++) {
         if (b_discord) {

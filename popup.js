@@ -13,10 +13,11 @@ chrome.tabs.query({ active: true, currentWindow: true }, tabs => {
     }
     document.querySelector("#crop_checkbox").disabled = false;
     document.querySelector("#my_checkbox").disabled = false;
-    document.querySelector("#circle_checkbox").disabled = false;
 
     if (tabs[0].url.indexOf("messages") > -1) { // 쪽지
       g_bDm = true;
+    } else {
+      document.querySelector("#circle_checkbox").disabled = false;
     }
   } else if (tabs[0].url.indexOf("discord.com/channels") > -1) {
     profile_options = document.querySelectorAll("[name$='_option']");
@@ -235,7 +236,7 @@ function setHideMedia(op, b_mod) {
     g_media_selector = g_media_selector.replace(/article/gi, "section[aria-labelledby='detail-header']");
     g_media_selector += "," + "section[aria-labelledby='detail-header'] [data-testid='image']";
   } else if (g_bDiscord) {
-    g_media_selector = "div[aria-describedby='uid_4'] img,video";
+    g_media_selector = "div[aria-describedby^='uid_'] img,video";
   }
   let args = [g_media_selector];
 
