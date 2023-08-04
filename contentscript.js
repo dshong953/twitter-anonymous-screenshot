@@ -1,6 +1,6 @@
 chrome.runtime.onMessage.addListener(function (request, sender, sendResponse) {
     if (request.type === "drawArea") {
-        drawArea(request.b_dm, request.b_discord);
+        drawArea(request.b_dm, request.b_discord, request.b_bsky);
     } else if (request.type === "cropArea") {
         cropArea(request.area, request.imageUri);
     } else if (request.type === "hideReset") {
@@ -13,11 +13,11 @@ chrome.runtime.onMessage.addListener(function (request, sender, sendResponse) {
             setHideReset(g_media_sel);
         }
     } else if (request.type === "eraserEvent") {
-        setEraserEvent(request.sel, request.b_discord);
+        setEraserEvent(request.sel, request.b_discord, request.b_bsky);
     } else if (request.type === "resetElems") {
         resetElems(request.b_update);
     } else if (request.type === "hideMy") {
-        setHideMy(request.b_show, request.b_dm, request.b_discord);
+        setHideMy(request.b_show, request.b_dm, request.b_discord, request.b_bsky);
     } else if (request.type === "hideCircle") {
         setHideCircle(request.b_show);
     } else if (request.type === "scrollMsg") {
@@ -40,8 +40,11 @@ function setHideReset(sel) {
     
     for (let i = 0; i < profile.length; i++) {
         profile[i].style.removeProperty("filter");
-        let a = profile[i].closest("a");
-        if (a != null) a.style.removeProperty("filter");
+
+        let ch_a = profile[i].querySelector("a");
+        if (ch_a != null) ch_a.style.removeProperty("filter");
+        let cl_a = profile[i].closest("a");
+        if (cl_a != null) cl_a.style.removeProperty("filter");
 
         let imgs = profile[i].querySelectorAll("img, svg");
         if (profile[i].tagName == 'IMG') imgs = [profile[i]];   // 디스코드
@@ -58,9 +61,11 @@ function setHideReset(sel) {
                 }
             }
         }
-        let text = profile[i].querySelector(".css-bfa6kz");
+        let text = profile[i].querySelector(".css-bfa6kz, a[role='link'].css-1qaijid"); // .css-1qaijid - 블루스카이
         if (text != null) {
             text.style.removeProperty("background");
+            text.style.color = text.color_back;
+            text.style.removeProperty("textShadow");
             let spans = text.querySelectorAll("span, img");
             for (let i = 0; i < spans.length; i++) {
                 if (spans[i] != null) spans[i].style.removeProperty("opacity");
@@ -86,10 +91,10 @@ function setEraserEvent(sel, b_discord) {
     let profile = document.querySelectorAll(sel);
     for (let i = 0; i < profile.length; i++) {
         if (b_discord) {
-            let prev = profile[i].parentElement.previousSibling;    // a 태그가 영역을 덮어서 인식 안되는 문제 있음
+            let prev = profile[i].parentElement.previousSibling;
             if (prev) {
                 if (prev.tagName == "A") {
-                    prev.style.display = "none";
+                    prev.style.display = "none";    // a 태그가 영역을 덮어서 인식 안되는 문제가 있어서 숨김
                 }
             }
         }
@@ -104,7 +109,7 @@ function setEraserEvent(sel, b_discord) {
     }
 }
 
-function setHideMy(b_show, b_dm, b_discord) {
+function setHideMy(b_show, b_dm, b_discord, b_bsky) {
     const display = b_show ? "" : "none";
     // 본인 특정 정보 가리기
     const reply = document.querySelector("main .r-notknq[role='progressbar']");
@@ -121,6 +126,9 @@ function setHideMy(b_show, b_dm, b_discord) {
         if (dm_list != null) dm_list.style.visibility = b_show ? "visible" : "hidden";
     } else if (b_discord) {
         const profile = document.querySelector("div[class^='avatarWrapper']")
+        if (profile != null) profile.style.visibility = b_show ? "visible" : "hidden";
+    } else if (b_bsky) {
+        const profile = document.querySelector(".r-1w88a7h [data-testid='userAvatarImage']")
         if (profile != null) profile.style.visibility = b_show ? "visible" : "hidden";
     }
     
@@ -139,7 +147,7 @@ let g_bDrawStart = false;   // 첫 클릭 후
 let g_draw_elem = null;     // 영역 요소
 
 let scrollY = 0;
-function drawArea(b_dm, b_discord) {
+function drawArea(b_dm, b_discord, b_bsky) {
     g_bDraw = true;
     g_draw_elem = document.querySelector("#draw_area");
 
@@ -149,7 +157,10 @@ function drawArea(b_dm, b_discord) {
         sel = "section[aria-labelledby='detail-header'] [data-testid='cellInnerDiv']";
     } else if (b_discord) {
         sel = "li[id^='chat']";
+    } else if (b_bsky) {
+        sel = "[role='link']";
     }
+    
     let targets = document.querySelectorAll(sel);
     for (let i = 0; i < targets.length; i++) {
         targets[i].addEventListener("mouseover", mouseover);
