@@ -203,11 +203,11 @@ function setHideProfile(op, b_mod) {
     g_profile_selector = "span[id^='message-username'] span, img[class^='avatar']";
   } else if (g_bBsky) {
     g_profile_selector = 
-       ".r-q5oqfz > a" + ","                                                        // 프로필 문구
-      +".r-ry3cjt [role='link'] [data-testid='userAvatarImage']" + ","              // 프로필 사진
-      +".r-8br3cv" + ","      // Search탭 프로필
-      +".r-417010[data-testid='userAvatarImage'], .r-13awgt0 > .r-1iln25a" + ","    // Noti탭 프로필
-      +".r-13gvty3, .r-1fd96xs > div";                                              // 리포스트, 마음 문구
+       ".r-q5oqfz > a, .r-1fnot1l .r-1udbk01" + ","                                                                       // 프로필 문구
+      +".r-ry3cjt [role='link'] [data-testid='userAvatarImage']" + ","                                                    // 프로필 사진
+      +".r-8br3cv" + ","                                                                                                  // Search탭 프로필
+      +".r-417010[data-testid='userAvatarImage'], svg[data-testid='userAvatarFallback'], .r-13awgt0 > .r-1iln25a" + ","   // Noti탭 프로필
+      +".r-13gvty3, .r-1fd96xs > div";                                                                                    // 리포스트, 마음 문구
   }
 
   let args = [g_profile_selector];
