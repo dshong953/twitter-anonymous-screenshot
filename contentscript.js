@@ -1,25 +1,23 @@
-chrome.runtime.onMessage.addListener(function (request, sender, sendResponse) {
+chrome.runtime.onMessage.addListener(function(request, sender, sendResponse) {
     if (request.type === "drawArea") {
-        drawArea(request.b_dm, request.b_discord, request.b_bsky);
+        drawArea(request.mode);
     } else if (request.type === "cropArea") {
         cropArea(request.area, request.imageUri);
     } else if (request.type === "hideReset") {
         if (request.profile != null) {
-            g_profile_sel = request.profile;
-            setHideReset(g_profile_sel);
+            PROFILE_SEL = request.profile;
+            setHideReset(PROFILE_SEL);
         }
         if (request.media != null) {
-            g_media_sel = request.media;
-            setHideReset(g_media_sel);
+            MEDIA_SEL = request.media;
+            setHideReset(MEDIA_SEL);
         }
     } else if (request.type === "eraserEvent") {
-        setEraserEvent(request.sel, request.b_discord, request.b_bsky);
+        setEraserEvent(request.sel, request.mode);
     } else if (request.type === "resetElems") {
         resetElems(request.b_update);
     } else if (request.type === "hideMy") {
-        setHideMy(request.b_show, request.b_dm, request.b_discord, request.b_bsky);
-    } else if (request.type === "hideCircle") {
-        setHideCircle(request.b_show);
+        setHideMy(request.b_show, request.mode);
     } else if (request.type === "scrollMsg") {
         scrollMsg();
     } else if (request.type === "scrollMsgReset") {
@@ -28,8 +26,9 @@ chrome.runtime.onMessage.addListener(function (request, sender, sendResponse) {
     sendResponse();
 });
 
-let g_profile_sel = null;
-let g_media_sel = null;
+let PROFILE_SEL = null;
+let MEDIA_SEL = null;
+
 function setHideReset(sel) {
     let profile;
     if (typeof(sel) == "string") {
@@ -37,7 +36,7 @@ function setHideReset(sel) {
     } else {
         profile = [sel];
     }
-    
+
     for (let i = 0; i < profile.length; i++) {
         profile[i].style.removeProperty("filter");
 
@@ -47,7 +46,7 @@ function setHideReset(sel) {
         if (cl_a != null) cl_a.style.removeProperty("filter");
 
         let imgs = profile[i].querySelectorAll("img, svg");
-        if (profile[i].tagName == 'IMG') imgs = [profile[i]];   // 디스코드
+        if (profile[i].tagName == 'IMG') imgs = [profile[i]]; // 디스코드
         let b_pImg = false; // 프로필 사진 여부
         if (imgs.length != 0) {
             if (imgs[0].previousSibling != null && imgs[0].previousSibling.classList.contains("r-4gszlv")) {
@@ -77,7 +76,7 @@ function setHideReset(sel) {
     }
 }
 
-function setEraserEvent(sel, b_discord) {
+function setEraserEvent(sel, mode) {
     function eraserEvent() {
         let eraserCount = Number(this.getAttribute("erasercount"));
         this.setAttribute("erasercount", eraserCount + 1);
@@ -85,20 +84,22 @@ function setEraserEvent(sel, b_discord) {
             setHideReset(this);
             this.removeAttribute("erasercount");
             this.removeEventListener("mousemove", eraserEvent);
-            if (b_discord) this.parentElement.previousSibling.style.display = "block";
+            if (mode === "DC") {
+                this.closest("div[class^='imageWrapper']").querySelector("a").style.display = "block";
+            }
         }
     }
     let profile = document.querySelectorAll(sel);
     for (let i = 0; i < profile.length; i++) {
-        if (b_discord) {
-            let prev = profile[i].parentElement.previousSibling;
-            if (prev) {
-                if (prev.tagName == "A") {
-                    prev.style.display = "none";    // a 태그가 영역을 덮어서 인식 안되는 문제가 있어서 숨김
+        if (mode === "DC") {
+            let $aTag = profile[i].closest("div[class^='imageWrapper']").querySelector("a");
+            if ($aTag) {
+                if ($aTag.tagName == "A") {
+                    $aTag.style.display = "none"; // a 태그가 영역을 덮어서 인식 안되는 문제가 있어서 숨김
                 }
             }
         }
-        
+
         profile[i].removeEventListener("mousemove", eraserEvent);
         profile[i].addEventListener("mousemove", eraserEvent);
         profile[i].addEventListener("mouseout", function() {
@@ -109,7 +110,7 @@ function setEraserEvent(sel, b_discord) {
     }
 }
 
-function setHideMy(b_show, b_dm, b_discord, b_bsky) {
+function setHideMy(b_show, mode) {
     const display = b_show ? "" : "none";
     // 본인 특정 정보 가리기
     const reply = document.querySelector("main .r-notknq[role='progressbar']");
@@ -121,180 +122,215 @@ function setHideMy(b_show, b_dm, b_discord, b_bsky) {
     const compl = document.querySelector("[role='complementary'] .css-1dbjc4n:nth-child(2)");
     if (compl != null && !b_dm) compl.style.visibility = b_show ? "visible" : "hidden";
 
-    if (b_dm) {
+    if (mode === "TW_DM") {
         const dm_list = document.querySelector("section[aria-labelledby='root-header'] [aria-labelledby^='accessible-list']");
         if (dm_list != null) dm_list.style.visibility = b_show ? "visible" : "hidden";
-    } else if (b_discord) {
+    } else if (mode === "DC") {
         const profile = document.querySelector("div[class^='avatarWrapper']")
         if (profile != null) profile.style.visibility = b_show ? "visible" : "hidden";
-    } else if (b_bsky) {
+    } else if (mode === "BS") {
         const profile = document.querySelector(".r-1w88a7h [data-testid='userAvatarImage']")
         if (profile != null) profile.style.visibility = b_show ? "visible" : "hidden";
     }
-    
+
 }
 
-function setHideCircle(b_show) {
-    const display = b_show ? "" : "none";
-    const circles = document.querySelectorAll("article .r-16eto9q");
-    for (let i = 0; i < circles.length; i++) {
-        circles[i].closest("div[data-testid='cellInnerDiv']").style.display = display;
-    }
-}
+let B_DRAW = false; // 영역 설정 시작
+let B_DRAW_START = false; // 첫 클릭 후
+let DRAW_ELEM = null; // 영역 요소
 
-let g_bDraw = false;        // 영역 설정 시작
-let g_bDrawStart = false;   // 첫 클릭 후
-let g_draw_elem = null;     // 영역 요소
-
-let scrollY = 0;
-function drawArea(b_dm, b_discord, b_bsky) {
-    g_bDraw = true;
-    g_draw_elem = document.querySelector("#draw_area");
+function drawArea(mode) {
+    B_DRAW = true;
+    DRAW_ELEM = document.querySelector("#draw_area");
 
     const BORDER = 4;
     let sel = "article";
-    if (b_dm) {
+
+    if (mode === "TW_DM") {
         sel = "section[aria-labelledby='detail-header'] [data-testid='cellInnerDiv']";
-    } else if (b_discord) {
+    } else if (mode === "DC") {
         sel = "li[id^='chat']";
-    } else if (b_bsky) {
-        sel = "[role='link']";
+    } else if (mode === "BS") {
+        sel = ".r-1o74513 > div > [role='link']";
     }
-    
     let targets = document.querySelectorAll(sel);
+
+    // 블루스카이 디엠은 구조상 선택자를 못써서 별도 처리
+    if (mode === "BS_DM") {
+        const targetElement = document.querySelector('[data-word-wrap="1"]');
+        if (targetElement) {
+            // 5번의 부모를 탐색
+            let parentElement = targetElement;
+            for (let i = 0; i < 6; i++) {
+                parentElement = parentElement.parentElement;
+                if (!parentElement) break;
+            }
+
+            // 형제 요소들 선택
+            if (parentElement) {
+                targets = Array.from(parentElement.children).filter(child => child !== targetElement);
+            }
+        }
+    }
+
     for (let i = 0; i < targets.length; i++) {
         targets[i].addEventListener("mouseover", mouseover);
     }
 
-    let elem_area = targets[0].getBoundingClientRect();
-    if (g_draw_elem == null) {
-        g_draw_elem = document.createElement("div");
-        g_draw_elem.id = "draw_area";
-        g_draw_elem.style.position = "fixed";
-        g_draw_elem.style.border = BORDER + "px dashed rgba(255,0,0,0.5)";
-        document.body.appendChild(g_draw_elem);
+    // 스크롤 제거
+    let html = document.querySelector(mode.indexOf("BS") < 0 ? "html" : "body");
+    let width = document.documentElement.clientWidth;
+    html.style.overflow = "hidden";
+    if (mode.indexOf("BS") < 0) html.style.width = width + "px";
 
-        g_draw_elem.style.top = elem_area.top + "px";
-        g_draw_elem.style.left = elem_area.left + "px";
-        g_draw_elem.style.width = elem_area.width - BORDER + "px";
-        g_draw_elem.style.height = elem_area.height - BORDER + "px";
+    // 블루스카이는 width가 고정이라, 스크롤 만큼의 간격을 영역 크기에 적용해야함
+    let offset = 0;
+    if (mode === "BS") {
+        offset = document.documentElement.clientWidth - width;
+    } else if (mode === "BS_DM") {
+        const $dmArea = targets[0].parentElement.parentElement;
+        const area_width = $dmArea.clientWidth;
+        $dmArea.style.overflow = "hidden";
+        offset = $dmArea.clientWidth - area_width;
+        $dmArea.style.overflow = "scroll";
+    }
+
+    let elem_area = targets[0].getBoundingClientRect();
+    if (DRAW_ELEM == null) {
+        DRAW_ELEM = document.createElement("div");
+        DRAW_ELEM.id = "draw_area";
+        DRAW_ELEM.style.position = "fixed";
+        DRAW_ELEM.style.border = BORDER + "px dashed rgba(255,0,0,0.5)";
+        document.body.appendChild(DRAW_ELEM);
+
+        DRAW_ELEM.style.top = elem_area.top + "px";
+        DRAW_ELEM.style.left = (elem_area.left - offset) + "px";
+        DRAW_ELEM.style.width = (elem_area.width - offset) - BORDER + "px";
+        DRAW_ELEM.style.height = elem_area.height - BORDER + "px";
     }
 
     function mouseover(e) {
         elem_area = this.getBoundingClientRect();
+        const viewportHeight = window.innerHeight; // 현재 화면의 높이
 
-        if (g_draw_elem != null) {
-            if (g_bDrawStart) {
-                g_draw_elem.style.width = elem_area.width - BORDER + "px";
-                g_draw_elem.style.height = elem_area.top + elem_area.height - g_draw_elem.style.top.replace("px", "") - BORDER + "px"
+        if (DRAW_ELEM != null) {
+            if (B_DRAW_START) {
+                DRAW_ELEM.style.width = elem_area.width - BORDER + "px";
+                DRAW_ELEM.style.height = elem_area.top + elem_area.height - DRAW_ELEM.style.top.replace("px", "") - BORDER + "px"
             } else {
-                g_draw_elem.style.top = elem_area.top + "px";
-                g_draw_elem.style.left = elem_area.left + "px";
-                g_draw_elem.style.width = elem_area.width - BORDER + "px";
-                g_draw_elem.style.height = elem_area.height - BORDER + "px";
+                DRAW_ELEM.style.top = elem_area.top + "px";
+                DRAW_ELEM.style.left = (elem_area.left - offset) + "px";
+                DRAW_ELEM.style.width = (elem_area.width - offset) - BORDER + "px";
+                DRAW_ELEM.style.height = elem_area.height - BORDER + "px";
+            }
+
+            // 화면을 벗어나는 부분 자르기
+            const drawElemRect = DRAW_ELEM.getBoundingClientRect();
+            const drawElemBottom = drawElemRect.bottom;
+            if (drawElemBottom > viewportHeight) {
+                const newHeight = viewportHeight - drawElemRect.top - BORDER;
+                DRAW_ELEM.style.height = newHeight + "px";
             }
         }
     }
 
     function click(e) {
         e.preventDefault();
-        if (g_bDrawStart) {
-            drawEnd(b_dm);
+        if (B_DRAW_START) {
+            drawEnd(mode);
             setTimeout(() =>
-                chrome.runtime.sendMessage({ type: "end", area: g_draw_elem.getBoundingClientRect() }, function () {
+                chrome.runtime.sendMessage({ type: "end", area: DRAW_ELEM.getBoundingClientRect() }, function() {
                     setTimeout(() => resetElems(), 500);
-                })
-            , 100);
+                }), 100);
         } else {
-            g_bDrawStart = true;
-            g_draw_elem.style.border = BORDER + "px dashed rgba(0,255,0,0.5)";
+            B_DRAW_START = true;
+            DRAW_ELEM.style.border = BORDER + "px dashed rgba(0,255,0,0.5)";
 
-            g_draw_elem.addEventListener("mousemove", function(e) {
-                this.style.height = e.offsetY-BORDER-1 + "px";
+            DRAW_ELEM.addEventListener("mousemove", function(e) {
+                this.style.height = e.offsetY - BORDER - 1 + "px";
             });
-
-            if (!b_dm) {
-                let html = document.querySelector("html");
-                let width = html.clientWidth;
-                html.style.overflow = "hidden";
-                html.style.width = width + "px";
-            }
         }
     }
 
-    g_draw_elem.addEventListener("click", click);
+    DRAW_ELEM.addEventListener("click", click);
 
-    function drawEnd(b_dm) {
-        g_bDrawStart = false;
-        if (g_draw_elem != null) g_draw_elem.style.border = "0px";
-        let targets = document.querySelectorAll(!b_dm ? "article" : "section[aria-labelledby='detail-header'] [data-testid='cellInnerDiv']");
+    function drawEnd(mode) {
+        B_DRAW_START = false;
+        if (DRAW_ELEM != null) DRAW_ELEM.style.border = "0px";
+        let targets = document.querySelectorAll(mode !== "BS" ? "article" : "section[aria-labelledby='detail-header'] [data-testid='cellInnerDiv']");
         for (let i = 0; i < targets.length; i++) {
             targets[i].removeEventListener("mouseover", mouseover, false);
         }
-        if (!b_dm) {
-            document.querySelector("html").style.removeProperty("overflow");
-            document.querySelector("html").style.removeProperty("width");
-        }
+
+        // 스크롤 복구
+        let html = document.querySelector(mode.indexOf("BS") < 0 ? "html" : "body");
+        html.style.removeProperty("overflow");
+        html.style.removeProperty("width");
+        if (mode.indexOf("BS") > -1) document.documentElement.style.removeProperty("width");
     }
 
-    window.addEventListener("contextmenu", function(e){
-        if (g_bDraw) {
+    window.addEventListener("contextmenu", function(e) {
+        if (B_DRAW) {
             e.preventDefault();
-            g_bDraw = false;
+            B_DRAW = false;
         }
     });
     window.addEventListener("mousedown", function(e) {
-        if (g_bDraw && e.which == 3) {
-            drawEnd(b_dm);
+        if (B_DRAW && e.which == 3) {
+            drawEnd(mode);
             resetElems();
         }
     });
 }
+
 function resetElems(b_update) {
     if (!b_update) {
-        if (g_draw_elem != null) {
-            document.body.removeChild(g_draw_elem);
-            g_draw_elem = null;
+        if (DRAW_ELEM != null) {
+            document.body.removeChild(DRAW_ELEM);
+            DRAW_ELEM = null;
         }
-        if (g_profile_sel != null) setHideReset(g_profile_sel);
-        if (g_media_sel != null) setHideReset(g_media_sel);
+        if (PROFILE_SEL != null) setHideReset(PROFILE_SEL);
+        if (MEDIA_SEL != null) setHideReset(MEDIA_SEL);
     }
     setHideMy(true);
 }
 
 function cropArea(area, imageUri) {
-    let g_canvas = document.createElement("canvas");
+    let canvas = document.createElement("canvas");
     var image = new Image();
-    image.onload = function () {
-        g_canvas.width = area.width;
-        g_canvas.height = area.height;
-        var context = g_canvas.getContext("2d");
+    image.onload = function() {
+        canvas.width = area.width;
+        canvas.height = area.height;
+        var context = canvas.getContext("2d");
         context.drawImage(image,
             area.left, area.top,
             area.width, area.height,
             0, 0,
             area.width, area.height
         );
-        var croppedDataUrl = g_canvas.toDataURL("image/png");
+        var croppedDataUrl = canvas.toDataURL("image/png");
 
-        chrome.runtime.sendMessage({type: "newTab", url: croppedDataUrl});
+        chrome.runtime.sendMessage({ type: "newTab", url: croppedDataUrl });
     }
     image.src = imageUri;
 }
 
-let g_scrollY = null;
+let SCROLL_Y = null;
+
 function scrollCheck() {
-    let offset = window.pageYOffset - g_scrollY;
+    let offset = window.scrollY - SCROLL_Y;
     // console.log(offset);
     if (offset >= 2500) {
         chrome.runtime.sendMessage({ type: "toastMsg", msg: "일부 스크롤 범위에만 적용됩니다." });
         window.removeEventListener("scroll", scrollCheck);
     }
 }
+
 function scrollMsg() {
-    g_scrollY = window.pageYOffset;
+    SCROLL_Y = window.scrollY;
     window.addEventListener("scroll", scrollCheck);
 }
+
 function scrollMsgReset() {
     window.removeEventListener("scroll", scrollCheck);
 }
